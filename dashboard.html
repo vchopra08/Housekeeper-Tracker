@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Front Desk Dashboard</title>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; background: #2c3e50; color: white; padding: 20px; }
+        .stats-bar { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; margin-bottom: 20px; }
+        .stat-card { background: #34495e; padding: 20px; border-radius: 10px; text-align: center; }
+        .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 15px; }
+        .room { background: #ecf0f1; color: #2c3e50; padding: 15px; border-radius: 8px; text-align: center; position: relative; }
+        .clean { border-top: 8px solid #2ecc71; }
+        .dirty { border-top: 8px solid #e74c3c; }
+        .maint { background: #f1c40f !important; }
+        .upload-section { background: #1abc9c; padding: 15px; border-radius: 10px; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+
+    <h1>Hotel Operations Live View</h1>
+
+    <div class="upload-section">
+        <h3>Import Hotelkey CSV</h3>
+        <input type="file" id="csvFile" accept=".csv">
+        <button onclick="uploadCSV()">Sync Rooms to Staff</button>
+    </div>
+
+    <div class="stats-bar" id="stats">
+        <div class="stat-card"><h3>Clean</h3><h2 id="cleanCount">0</h2></div>
+        <div class="stat-card"><h3>Dirty</h3><h2 id="dirtyCount">0</h2></div>
+        <div class="stat-card"><h3>Maint. Alerts</h3><h2 id="maintCount">0</h2></div>
+    </div>
+
+    <div class="grid" id="roomGrid"></div>
+
+<script>
+    // PASTE YOUR FIREBASE CONFIG HERE
+    const firebaseConfig = { /* SAME AS ABOVE */ };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    db.ref('rooms').on('value', (snap) => {
+        const rooms = snap.val();
+        const grid = document.getElementById('roomGrid');
+        grid.innerHTML = "";
+        let c = 0, d = 0, m = 0;
+
+        for (let id in rooms) {
+            const r = rooms[id];
+            if (r.status === "Clean") c++; else d++;
+            if (r.maintenanceRequired) m++;
+
+            const card = document.createElement('div');
+            card.className = `room ${r.status.toLowerCase()} ${r.maintenanceRequired ? 'maint' : ''}`;
+            card.innerHTML = `
+                <strong>Room ${r.number}</strong><br>
+                <small>${r.staff || 'Unassigned'}</small>
+                ${r.maintenanceNote ? `<p style="font-size:10px; margin-top:5px;">⚠️ ${r.maintenanceNote}</p>` : ''}
+                ${r.maintenanceRequired ? `<button onclick="clearMaint('${id}')" style="font-size:9px;">Clear Fix</button>` : ''}
+            `;
+            grid.appendChild(card);
+        }
+        document.getElementById('cleanCount').innerText = c;
+        document.getElementById('dirtyCount').innerText = d;
+        document.getElementById('maintCount').innerText = m;
+    });
+
+    function uploadCSV() {
+        const file = document.getElementById('csvFile').files[0];
+        const reader = new FileReader();
+        reader.onload = function(e) {
+            const rows = e.target.result.split('\n').slice(1);
+            rows.forEach(row => {
+                const cols = row.split(',');
+                if (cols[0]) {
+                    db.ref('rooms/' + cols[0].trim()).set({
+                        number: cols[0].trim(),
+                        type: cols[1] || "Standard",
+                        status: "Dirty",
+                        maintenanceRequired: false
+                    });
+                }
+            });
+            alert("Rooms Synced!");
+        };
+        reader.readAsText(file);
+    }
+
+    function clearMaint(id) { db.ref('rooms/' + id).update({ maintenanceRequired: false, maintenanceNote: null }); }
+</script>
+</body>
+</html>
