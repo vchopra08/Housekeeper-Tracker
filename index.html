@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Hotel CleanLog - Staff</title>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <style>
+        body { font-family: 'Segoe UI', sans-serif; padding: 15px; background: #f4f7f6; color: #333; }
+        .card { background: white; padding: 20px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,0.1); max-width: 450px; margin: auto; }
+        #liveClock { font-size: 24px; font-weight: bold; text-align: center; color: #2c3e50; margin-bottom: 20px; border-bottom: 2px solid #eee; padding-bottom: 10px; }
+        label { font-weight: bold; font-size: 14px; display: block; margin-top: 15px; }
+        select, button, input { width: 100%; padding: 14px; margin: 8px 0; border-radius: 8px; border: 1px solid #ddd; font-size: 16px; box-sizing: border-box; }
+        #startBtn { background: #27ae60; color: white; border: none; font-weight: bold; }
+        #stopBtn { background: #e74c3c; color: white; border: none; font-weight: bold; }
+        #stopBtn:disabled { background: #bdc3c7; }
+        .maint-btn { background: #f39c12; color: white; border: none; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div id="liveClock">00:00:00</div>
+    
+    <label>Staff Name:</label>
+    <input type="text" id="staffName" placeholder="Enter your name">
+
+    <label>Select Room:</label>
+    <select id="roomNum">
+        <option value="">-- Waiting for Room List --</option>
+    </select>
+
+    <label>Room Condition:</label>
+    <select id="condition">
+        <option value="1">Standard Clean</option>
+        <option value="1.5">Deep Clean / Heavy</option>
+    </select>
+
+    <button id="startBtn" onclick="startCleaning()">Start Timer</button>
+    <button id="stopBtn" onclick="stopCleaning()" disabled>Finish & Mark Clean</button>
+
+    <hr style="margin: 25px 0;">
+    
+    <label>Report Maintenance Issue:</label>
+    <input type="text" id="maintNote" placeholder="Describe issue (e.g. broken AC)">
+    <button class="maint-btn" onclick="sendMaint()">Send Alert to Desk</button>
+</div>
+
+<script>
+    // PASTE YOUR FIREBASE CONFIG HERE
+    const firebaseConfig = {
+        apiKey: "YOUR_KEY",
+        authDomain: "YOUR_ID.firebaseapp.com",
+        databaseURL: "https://YOUR_ID.firebaseio.com",
+        projectId: "YOUR_ID",
+        storageBucket: "YOUR_ID.appspot.com",
+        messagingSenderId: "YOUR_SENDER_ID",
+        appId: "YOUR_APP_ID"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+
+    // Password Protection
+    if (sessionStorage.getItem("isLoggedIn") !== "true") {
+        let pass = prompt("Enter Staff Access Code:");
+        if (pass === "Hotel2026") { sessionStorage.setItem("isLoggedIn", "true"); }
+        else { window.location.href = "https://google.com"; }
+    }
+
+    let startTime, targetMinutes;
+
+    // Sync Clock
+    setInterval(() => { document.getElementById('liveClock').innerText = new Date().toLocaleTimeString(); }, 1000);
+
+    // Sync Dropdown
+    db.ref('rooms').on('value', (snap) => {
+        const rooms = snap.val();
+        const drop = document.getElementById('roomNum');
+        drop.innerHTML = '<option value="">-- Select Room --</option>';
+        for (let id in rooms) {
+            if (rooms[id].status === "Dirty") {
+                let opt = document.createElement('option');
+                opt.value = id;
+                opt.innerHTML = `Room ${rooms[id].number} (${rooms[id].type || 'Standard'})`;
+                drop.appendChild(opt);
+            }
+        }
+    });
+
+    function startCleaning() {
+        const room = document.getElementById('roomNum').value;
+        if (!room) return alert("Select a room!");
+        startTime = new Date();
+        document.getElementById('startBtn').disabled = true;
+        document.getElementById('stopBtn').disabled = false;
+    }
+
+    function stopCleaning() {
+        const roomID = document.getElementById('roomNum').value;
+        const diff = Math.round((new Date() - startTime) / 60000);
+        
+        db.ref('rooms/' + roomID).update({
+            status: "Clean",
+            staff: document.getElementById('staffName').value || "Unknown",
+            actualTime: diff,
+            lastUpdated: new Date().toLocaleTimeString()
+        });
+
+        document.getElementById('startBtn').disabled = false;
+        document.getElementById('stopBtn').disabled = true;
+        alert("Room " + roomID + " Completed!");
+    }
+
+    function sendMaint() {
+        const roomID = document.getElementById('roomNum').value;
+        const note = document.getElementById('maintNote').value;
+        if (!roomID || !note) return alert("Select room and enter note!");
+        db.ref('rooms/' + roomID).update({ maintenanceRequired: true, maintenanceNote: note });
+        alert("Maintenance reported.");
+        document.getElementById('maintNote').value = "";
+    }
+</script>
+</body>
+</html>
